@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>반응형 날씨 지도</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+
+*{
+    box-sizing:border-box;
+}
+
+body{
+    margin:0;
+    font-family:"Segoe UI",sans-serif;
+    background:#eef4ff;
+}
+
+header{
+    text-align:center;
+    padding:20px;
+}
+
+h1{
+    margin:0;
+    color:#0b3d91;
+}
+
+#map{
+    width:95%;
+    height:80vh;
+    margin:auto;
+    border-radius:20px;
+    overflow:hidden;
+    box-shadow:0 8px 20px rgba(0,0,0,.15);
+}
+
+/* ===== 커스텀 마커 ===== */
+
+.city-marker{
+    font-size:34px;
+    transition:transform .2s;
+}
+
+/* 마우스 올리면 흔들림 */
+.city-marker:hover{
+    animation:wobble .5s infinite;
+}
+
+@keyframes wobble{
+    0%{transform:rotate(0deg);}
+    25%{transform:rotate(-10deg);}
+    50%{transform:rotate(10deg);}
+    75%{transform:rotate(-5deg);}
+    100%{transform:rotate(0deg);}
+}
+
+/* 키보드 포커스 */
+.city-marker:focus{
+    outline:3px solid orange;
+}
+
+/* 팝업 */
+.weather-card{
+    min-width:200px;
+    line-height:1.8;
+}
+
+.weather-city{
+    font-size:18px;
+    font-weight:bold;
+}
+
+/* 모바일 */
+@media(max-width:768px){
+
+    #map{
+        width:100%;
+        height:90vh;
+        border-radius:0;
+    }
+
+    .weather-card{
+        min-width:100px;
+        text-align:center;
+    }
+
+    .mobile-icon{
+        font-size:40px;
+    }
+
+    .mobile-temp{
+        font-size:28px;
+        font-weight:bold;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>🌤️ 도시별 날씨 지도</h1>
+</header>
+
+<div
+    id="map"
+    role="application"
+    aria-label="도시별 날씨를 확인할 수 있는 지도">
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// OpenWeatherMap API 키 입력
+const API_KEY = "f738d53ea69e7fdd825364d81d17af21";
+
+// 도시 목록
+const cities = [
+    {name:"Seoul",lat:37.5665,lng:126.9780},
+    {name:"Busan",lat:35.1796,lng:129.0756},
+    {name:"Tokyo",lat:35.6762,lng:139.6503},
+    {name:"London",lat:51.5072,lng:-0.1276},
+    {name:"New York",lat:40.7128,lng:-74.0060}
+];
+
+// 지도 생성
+const map = L.map("map").setView([36.3,127.8],3);
+
+L.tileLayer(
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+        attribution:"© OpenStreetMap contributors"
+    }
+).addTo(map);
+
+// 모바일 여부
+function isMobile(){
+    return window.innerWidth <= 768;
+}
+
+// 날씨 아이콘 변환
+function getWeatherIcon(weather){
+
+    weather = weather.toLowerCase();
+
+    if(weather.includes("clear")) return "☀️";
+    if(weather.includes("cloud")) return "☁️";
+    if(weather.includes("rain")) return "🌧️";
+    if(weather.includes("snow")) return "❄️";
+    if(weather.includes("thunder")) return "⛈️";
+
+    return "🌤️";
+}
+
+// 도시 마커 생성
+cities.forEach(city=>{
+
+    const icon = L.divIcon({
+        className:"city-marker",
+        html:"📍",
+        iconSize:[35,35]
+    });
+
+    const marker = L.marker(
+        [city.lat,city.lng],
+        {icon}
+    ).addTo(map);
+
+    marker.bindPopup("날씨 불러오는 중...");
+
+    marker.on("click", async ()=>{
+
+        try{
+
+            const url =
+            `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city.name)}&appid=${API_KEY}&units=metric&lang=kr`;
+
+            const response = await fetch(url);
+
+            if(!response.ok){
+                throw new Error("날씨 정보를 가져올 수 없습니다.");
+            }
+
+            const data = await response.json();
+
+            const temp =
+            Math.round(data.main.temp);
+
+            const icon =
+            getWeatherIcon(data.weather[0].main);
+
+            // 모바일 화면
+            if(isMobile()){
+
+                marker.setPopupContent(`
+                    <div class="weather-card">
+                        <div class="mobile-icon">
+                            ${icon}
+                        </div>
+
+                        <div class="mobile-temp">
+                            ${temp}°
+                        </div>
+                    </div>
+                `);
+
+            }else{
+
+                marker.setPopupContent(`
+                    <div class="weather-card">
+
+                        <div class="weather-city">
+                            📍 ${data.name}
+                        </div>
+
+                        <div>
+                            ${icon}
+                            ${data.weather[0].description}
+                        </div>
+
+                        <div>
+                            🌡️ 온도 : ${temp}°C
+                        </div>
+
+                        <div>
+                            💧 습도 : ${data.main.humidity}%
+                        </div>
+
+                        <div>
+                            🌬️ 풍속 : ${data.wind.speed} m/s
+                        </div>
+
+                    </div>
+                `);
+
+            }
+
+            marker.openPopup();
+
+        }catch(error){
+
+            marker.setPopupContent(`
+                <div class="weather-card">
+                    ❌ 오류 발생<br>
+                    ${error.message}
+                </div>
+            `);
+
+            marker.openPopup();
+
+            console.error(error);
+        }
+
+    });
+
+});
+
+</script>
+
+</body>
+</html>
